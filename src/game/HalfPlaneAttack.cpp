@@ -7,7 +7,7 @@ HalfPlaneAttack::HalfPlaneAttack(Rect arena, AttackTiming timing) : arena_(arena
 void HalfPlaneAttack::start(LineEquation line, HalfPlaneSide side, int delayTicks, WarningMotion motion) {
     const auto normalized = normalizeLine(line);
     validateMotion(motion);
-    clock_.start(delayTicks);
+    clock_.start(delayTicks, motion.durationTicks());
     initialLine_ = normalized;
     side_ = side;
     motion_ = motion;
@@ -15,7 +15,8 @@ void HalfPlaneAttack::start(LineEquation line, HalfPlaneSide side, int delayTick
 }
 void HalfPlaneAttack::updateGeometry() {
     line_ = initialLine_;
-    line_.c -= (line_.a * motion_.displacement.x + line_.b * motion_.displacement.y) * clock_.motionProgress();
+    const auto sample = motion_.sample(clock_.warningElapsedTicks(), clock_.warningDurationTicks());
+    line_.c -= line_.a * sample.offset.x + line_.b * sample.offset.y;
     area_ = clipPolygon(arenaPolygon(arena_), line_, side_);
 }
 bool HalfPlaneAttack::step() {
@@ -35,8 +36,11 @@ AttackSnapshot HalfPlaneAttack::snapshot() const {
     result.line = line_;
     result.side = side_;
     result.area = area_;
-    const double amount = line_.a * motion_.displacement.x + line_.b * motion_.displacement.y;
+    const auto sample = motion_.sample(clock_.warningElapsedTicks(), clock_.warningDurationTicks(),
+                                      {static_cast<float>(line_.a), static_cast<float>(line_.b)});
+    const double amount = line_.a * sample.movement.x + line_.b * sample.movement.y;
     result.movement = {static_cast<float>(line_.a * amount), static_cast<float>(line_.b * amount)};
+    result.moving = sample.moving && amount != 0.0;
     result.arrowOrigin = lineAnchor(line_, arena_);
     return result;
 }

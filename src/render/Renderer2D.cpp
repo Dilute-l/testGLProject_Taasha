@@ -202,12 +202,33 @@ void Renderer2D::arrow(const AttackSnapshot& attack) {
         line(a,b,width,c); line(b,left,width,c); line(b,right,width,c);
     }
 }
+void Renderer2D::rotationArrow(const AttackSnapshot& attack) {
+    if (attack.kind != AttackKind::RotatingLine) return;
+    circle(attack.center, 4, {.95f,.97f,1});
+    if (attack.angularVelocityDegreesPerSecond == 0) return;
+    const float direction = attack.angularVelocityDegreesPerSecond > 0 ? 1.0f : -1.0f;
+    const float radius = std::clamp(attack.width * .75f, 32.0f, 50.0f);
+    const float start = static_cast<float>(std::atan2(attack.line.a, -attack.line.b)) - direction * .8f;
+    const float sweep = direction * 1.9f;
+    const auto point = [&](float angle) {
+        return Vec2{attack.center.x + std::cos(angle)*radius, attack.center.y + std::sin(angle)*radius};
+    };
+    constexpr Color color{1,.84f,.38f};
+    for (int i = 0; i < 28; ++i)
+        line(point(start+sweep*i/28.0f),point(start+sweep*(i+1)/28.0f),3,color);
+    const float end = start + sweep;
+    const auto tip = point(end);
+    const Vec2 tangent{-std::sin(end)*direction,std::cos(end)*direction};
+    const Vec2 normal{-tangent.y,tangent.x};
+    line(tip,{tip.x-tangent.x*11+normal.x*7,tip.y-tangent.y*11+normal.y*7},3,color);
+    line(tip,{tip.x-tangent.x*11-normal.x*7,tip.y-tangent.y*11-normal.y*7},3,color);
+}
 void Renderer2D::drawDanger(const BattleSnapshot& scene) {
     std::array<GLfloat,32*4> geometry{};
     std::array<GLint,32*3> meta{};
     int count=0;
     for(const auto& attack:scene.attacks) {
-        if(attack.phase!=AttackPhase::Telegraph && attack.phase!=AttackPhase::Impact) continue;
+        if(!isWarningPhase(attack.phase) && attack.phase!=AttackPhase::Impact) continue;
         if(count==32) throw std::length_error("Renderer supports 32 simultaneous active attacks");
         const int g=count*4,m=count*3;
         if(attack.kind==AttackKind::OutsideCircle) {
@@ -217,7 +238,7 @@ void Renderer2D::drawDanger(const BattleSnapshot& scene) {
             geometry[g+2]=static_cast<float>(attack.line.c); geometry[g+3]=attack.width;
         }
         meta[m]=static_cast<int>(attack.kind);
-        meta[m+1]=attack.phase==AttackPhase::Telegraph?1:2;
+        meta[m+1]=isWarningPhase(attack.phase)?1:2;
         meta[m+2]=attack.side==HalfPlaneSide::Positive?1:-1;
         ++count;
     }
@@ -248,12 +269,13 @@ void Renderer2D::draw(const BattleSnapshot& scene,int width,int height,bool paus
     flush(program_);
     drawDanger(scene);
     for(const auto& attack:scene.attacks) {
-        const bool visible=attack.phase==AttackPhase::Telegraph || attack.phase==AttackPhase::Impact;
+        const bool visible=isWarningPhase(attack.phase) || attack.phase==AttackPhase::Impact;
         if(!visible && !debug) continue;
         const Color edge=debug?Color{.9f,.94f,.96f}:Color{1,.57f,.47f};
         if(attack.kind==AttackKind::OutsideCircle) ring(attack.center,attack.radius,2,edge);
         else outline(attack.area,2,edge);
         arrow(attack);
+        if (visible) rotationArrow(attack);
     }
     outline(arena_,3,{.42f,.48f,.53f});
     const Color player=scene.damageFlash || !scene.alive ? Color{1,.35f,.29f}:

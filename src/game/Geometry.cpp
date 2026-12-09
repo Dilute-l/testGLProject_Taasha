@@ -60,6 +60,15 @@ Vec2 lineAnchor(LineEquation line, Rect arena) {
             static_cast<float>(center.y - distance * line.b)};
 }
 
+Polygon lineStripPolygon(Rect arena, LineEquation line, float width) {
+    auto lower = line;
+    auto upper = line;
+    lower.c += width * 0.5;
+    upper.c -= width * 0.5;
+    return clipPolygon(clipPolygon(arenaPolygon(arena), lower, HalfPlaneSide::Positive),
+                       upper, HalfPlaneSide::Negative);
+}
+
 namespace {
 double distanceSquaredToSegment(Vec2 p, Vec2 a, Vec2 b) {
     const double dx = static_cast<double>(b.x) - a.x;

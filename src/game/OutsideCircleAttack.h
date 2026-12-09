@@ -6,6 +6,7 @@ namespace demo {
 class OutsideCircleAttack {
 public:
     explicit OutsideCircleAttack(Rect arena, AttackTiming timing = {});
+    // Segment durations sum to the warning duration; settlement happens after the final hold.
     void start(Vec2 safeCenter, float safeRadius, int delayTicks = 0, WarningMotion motion = {});
     bool step();
     bool hitsCircle(Vec2 center, float radius) const;

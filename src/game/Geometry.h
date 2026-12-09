@@ -14,6 +14,7 @@ LineEquation normalizeLine(LineEquation line);
 double evaluateLine(LineEquation line, Vec2 point);
 Polygon arenaPolygon(Rect arena);
 Polygon clipPolygon(const Polygon& polygon, LineEquation line, HalfPlaneSide side);
+Polygon lineStripPolygon(Rect arena, LineEquation normalizedLine, float width);
 Vec2 lineAnchor(LineEquation line, Rect arena);
 bool circleOverlapsOutsideCircle(Vec2 center, float radius, Vec2 safeCenter, float safeRadius, Rect arena);
 

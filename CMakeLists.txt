@@ -11,6 +11,8 @@ add_library(battle_core
     src/game/HalfPlaneAttack.cpp
     src/game/OutsideCircleAttack.cpp
     src/game/LineAttack.cpp
+    src/game/RotatingLineAttack.cpp
+    src/game/Boss.cpp
     src/game/BattleWorld.cpp)
 target_include_directories(battle_core PUBLIC src)
 
@@ -37,10 +39,16 @@ if(BUILD_TESTING)
     add_executable(attack_tests tests/AttackTests.cpp)
     target_link_libraries(attack_tests PRIVATE battle_core)
     add_test(NAME moving_attack_rules COMMAND attack_tests)
+    add_executable(warning_motion_tests tests/WarningMotionTests.cpp)
+    target_link_libraries(warning_motion_tests PRIVATE battle_core)
+    add_test(NAME warning_motion_sequence COMMAND warning_motion_tests)
+    add_executable(rotating_line_tests tests/RotatingLineAttackTests.cpp)
+    target_link_libraries(rotating_line_tests PRIVATE battle_core)
+    add_test(NAME rotating_line_rules COMMAND rotating_line_tests)
 endif()
 
 if(MSVC)
-    foreach(target battle_core half_screen_demo battle_tests half_plane_attack_tests attack_tests)
+    foreach(target battle_core half_screen_demo battle_tests half_plane_attack_tests attack_tests warning_motion_tests rotating_line_tests)
         if(TARGET ${target})
             target_compile_options(${target} PRIVATE /W4 /permissive- /utf-8)
         endif()

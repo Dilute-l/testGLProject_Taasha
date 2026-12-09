@@ -7,6 +7,7 @@ class HalfPlaneAttack {
 public:
     explicit HalfPlaneAttack(Rect arena, AttackTiming timing = {});
     // Positive: ax+by+c >= 0. Negative: <= 0. Tangential translation has no effect.
+    // A segmented WarningMotion supplies its own warning duration, including visible holds.
     void start(LineEquation line, HalfPlaneSide side = HalfPlaneSide::Positive,
                int delayTicks = 0, WarningMotion motion = {});
     bool step();

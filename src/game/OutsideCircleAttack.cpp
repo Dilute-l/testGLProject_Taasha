@@ -10,7 +10,7 @@ void OutsideCircleAttack::start(Vec2 center, float radius, int delayTicks, Warni
     if (!std::isfinite(center.x) || !std::isfinite(center.y) || !std::isfinite(radius) || radius <= 0.0f)
         throw std::invalid_argument("Safe circle requires a finite center and positive radius");
     validateMotion(motion);
-    clock_.start(delayTicks);
+    clock_.start(delayTicks, motion.durationTicks());
     initialCenter_ = center;
     radius_ = radius;
     motion_ = motion;
@@ -18,9 +18,8 @@ void OutsideCircleAttack::start(Vec2 center, float radius, int delayTicks, Warni
     updateGeometry();
 }
 void OutsideCircleAttack::updateGeometry() {
-    const float progress = clock_.motionProgress();
-    center_ = {initialCenter_.x + motion_.displacement.x * progress,
-               initialCenter_.y + motion_.displacement.y * progress};
+    const auto sample = motion_.sample(clock_.warningElapsedTicks(), clock_.warningDurationTicks());
+    center_ = {initialCenter_.x + sample.offset.x, initialCenter_.y + sample.offset.y};
 }
 bool OutsideCircleAttack::step() {
     if (finished()) return false;
@@ -38,7 +37,9 @@ AttackSnapshot OutsideCircleAttack::snapshot() const {
     result.phaseProgress = clock_.progress();
     result.center = center_;
     result.radius = radius_;
-    result.movement = motion_.displacement;
+    const auto sample = motion_.sample(clock_.warningElapsedTicks(), clock_.warningDurationTicks());
+    result.movement = sample.movement;
+    result.moving = sample.moving;
     result.arrowOrigin = center_;
     return result;
 }

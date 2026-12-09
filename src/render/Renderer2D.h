@@ -34,6 +34,7 @@ private:
     void circle(Vec2 center, float radius, Color color);
     void ring(Vec2 center, float radius, float thickness, Color color);
     void arrow(const AttackSnapshot& attack);
+    void rotationArrow(const AttackSnapshot& attack);
     void drawDanger(const BattleSnapshot& scene);
     unsigned int vao_ = 0, vbo_ = 0, program_ = 0, dangerProgram_ = 0;
     Rect arena_{64, 144, 1152, 448};

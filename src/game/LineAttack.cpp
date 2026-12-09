@@ -11,7 +11,7 @@ void LineAttack::start(LineEquation line, float width, int delayTicks, WarningMo
     if (!std::isfinite(width) || width <= 0.0f)
         throw std::invalid_argument("Laser width must be finite and positive");
     validateMotion(motion);
-    clock_.start(delayTicks);
+    clock_.start(delayTicks, motion.durationTicks());
     initialLine_ = normalized;
     width_ = width;
     motion_ = motion;
@@ -19,13 +19,9 @@ void LineAttack::start(LineEquation line, float width, int delayTicks, WarningMo
 }
 void LineAttack::updateGeometry() {
     line_ = initialLine_;
-    line_.c -= (line_.a * motion_.displacement.x + line_.b * motion_.displacement.y) * clock_.motionProgress();
-    auto lower = line_;
-    auto upper = line_;
-    lower.c += width_ * 0.5;
-    upper.c -= width_ * 0.5;
-    area_ = clipPolygon(clipPolygon(arenaPolygon(arena_), lower, HalfPlaneSide::Positive),
-                        upper, HalfPlaneSide::Negative);
+    const auto sample = motion_.sample(clock_.warningElapsedTicks(), clock_.warningDurationTicks());
+    line_.c -= line_.a * sample.offset.x + line_.b * sample.offset.y;
+    area_ = lineStripPolygon(arena_, line_, width_);
 }
 bool LineAttack::step() {
     if (finished()) return false;
@@ -44,8 +40,11 @@ AttackSnapshot LineAttack::snapshot() const {
     result.line = line_;
     result.width = width_;
     result.area = area_;
-    const double amount = line_.a * motion_.displacement.x + line_.b * motion_.displacement.y;
+    const auto sample = motion_.sample(clock_.warningElapsedTicks(), clock_.warningDurationTicks(),
+                                      {static_cast<float>(line_.a), static_cast<float>(line_.b)});
+    const double amount = line_.a * sample.movement.x + line_.b * sample.movement.y;
     result.movement = {static_cast<float>(line_.a * amount), static_cast<float>(line_.b * amount)};
+    result.moving = sample.moving && amount != 0.0;
     result.arrowOrigin = lineAnchor(line_, arena_);
     return result;
 }
