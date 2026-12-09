@@ -21,17 +21,16 @@ std::vector<AttackInstance> Boss::nextWave(int delay) {
         {center.x-offset,center.y-offset}, {center.x+offset,center.y-offset},
         {center.x-offset,center.y+offset}, {center.x+offset,center.y+offset}
     }};
-    // Uniformly draw two DIFFERENT candidate points without replacement.
-    const int first = std::uniform_int_distribution<int>(0,3)(random_);
-    int second = std::uniform_int_distribution<int>(0,2)(random_);
-    if (second >= first) ++second;
+    // Uniformly choose an adjacent pair: top, left, right or bottom. Diagonals are excluded.
+    const std::array<std::array<int,2>,4> allowedPairs{{{0,1},{0,2},{1,3},{2,3}}};
+    const auto selected = allowedPairs[std::uniform_int_distribution<int>(0,3)(random_)];
     const RotatingLineTiming timing{warningTicks,0,rotationTicks,recoveryTicks,60};
     std::vector<AttackInstance> attacks;
     // Empty motion uses the 2-second constructor timing, rather than the generic 3.5-second sequence.
     attacks.emplace_back(attacks_.outsideCircle(center,safeRadius,{},delay));
     // One independent fair bit is drawn for EACH line, on EVERY release.
     const auto speed = [&] { return (random_() & 1u) ? angularSpeed : -angularSpeed; };
-    for (const int index : {first,second}) {
+    for (const int index : selected) {
         const Vec2 pivot = pivots[index];
         // The initial line connects this pivot and the arena midpoint; rotation then keeps the pivot fixed.
         const double a = center.y-pivot.y;

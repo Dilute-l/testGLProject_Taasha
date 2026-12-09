@@ -39,6 +39,8 @@ int main() {
         require(pivotIndex(first.center)>=0 && pivotIndex(second.center)>=0 &&
                 pivotIndex(first.center)!=pivotIndex(second.center),
                 "Each line must use a different one of the four diagonal pivots");
+        require(first.center.x==second.center.x || first.center.y==second.center.y,
+                "Selected pivots must share a row or column, never a diagonal");
         require(std::abs(demo::evaluateLine(first.line,center))<1e-6 &&
                 std::abs(demo::evaluateLine(second.line,center))<1e-6 &&
                 std::abs(demo::evaluateLine(first.line,first.center))<1e-6 &&
@@ -83,14 +85,16 @@ int main() {
             sample=signature(next);
             require(sample[0]>=0 && sample[1]>=0 && sample[0]!=sample[1],
                     "Every release must select two valid distinct pivots");
+            const auto a=snapshot(next[1]).center,b=snapshot(next[2]).center;
+            require(a.x==b.x || a.y==b.y,"Every random release must exclude diagonal pivot pairs");
             require(std::abs(demo::evaluateLine(snapshot(next[1]).line,center))<1e-6 &&
                     std::abs(demo::evaluateLine(snapshot(next[2]).line,center))<1e-6,
                     "Every random pair must preserve initial passage through midpoint");
             combinations[(sample[2]>0?2:0)+(sample[3]>0?1:0)]=true;
             pairs[std::min(sample[0],sample[1])*4+std::max(sample[0],sample[1])]=true;
         }
-        require(pairs[1] && pairs[2] && pairs[3] && pairs[6] && pairs[7] && pairs[11],
-                "Random releases must cover all six distinct pivot pairs");
+        require(pairs[1] && pairs[2] && pairs[7] && pairs[11] && !pairs[3] && !pairs[6],
+                "All four adjacent pairs must appear, and both diagonal pairs must never appear");
         require(combinations[0] && combinations[1] && combinations[2] && combinations[3],
                 "Both directions must vary independently, including equal and opposite direction pairs");
         boss.reset();
@@ -116,7 +120,7 @@ int main() {
                 pivotIndex(world.snapshot().attacks[2].center)==samples[0][1],
                 "Battle restart must reset the selected boss's seeded state");
 
-        std::cout<<"PASS: four distinct pivots, all six random pairs, initial midpoint constraint, 2s warning, 90deg/.5s, random directions, repeat/reset\n";
+        std::cout<<"PASS: four adjacent random pairs, no diagonals, initial midpoint constraint, 2s warning, 90deg/.5s, random directions, repeat/reset\n";
         return 0;
     } catch(const std::exception& error) { std::cerr<<"FAIL: "<<error.what()<<'\n';return 1; }
 }

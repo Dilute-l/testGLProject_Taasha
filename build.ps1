@@ -1,4 +1,4 @@
-param([switch]$SkipTests)
+param([switch]$SkipTests, [switch]$NoRun)
 
 $ErrorActionPreference = 'Stop'
 $taskCmakeCommand = Get-Command cmake -ErrorAction SilentlyContinue
@@ -25,6 +25,11 @@ try {
         $taskCtest = Join-Path (Split-Path -Parent $taskCmake) 'ctest.exe'
         & $taskCtest --preset release
         if ($LASTEXITCODE -ne 0) { throw 'Battle tests failed.' }
+    }
+    if (-not $NoRun) {
+        $taskExecutable = Join-Path $PSScriptRoot 'build\Release\half_screen_demo.exe'
+        & $taskExecutable
+        if ($LASTEXITCODE -ne 0) { throw 'The demo exited with an error.' }
     }
 } finally {
     Pop-Location
