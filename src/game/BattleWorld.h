@@ -1,5 +1,8 @@
 #pragma once
-#include "game/Boss.h"
+#include "game/bosses/IBoss.h"
+#include <cstdint>
+#include <memory>
+#include <optional>
 
 namespace demo {
 struct InputFrame { float moveX = 0; float moveY = 0; bool slow = false; };
@@ -13,7 +16,7 @@ struct BattleConfig {
     float slowSpeed = 140;
     int maxHp = 5;
     bool autoDemo = true;
-    AttackTiming timing{};
+    std::optional<std::uint32_t> bossSeed; // Random at startup when omitted; fixed for repeatable experiments.
 };
 struct BattleSnapshot {
     Rect arena;
@@ -39,11 +42,11 @@ public:
     void addAttack(LineAttack attack);
     void addAttack(RotatingLineAttack attack);
 private:
-    using Attack = BossAttack;
+    using Attack = AttackInstance;
     void add(Attack attack);
     void spawnWave(int delayTicks);
     BattleConfig config_;
-    Boss boss_;
+    std::unique_ptr<bosses::IBoss> boss_;
     std::vector<Attack> attacks_;
     Vec2 player_;
     int hp_ = 0;

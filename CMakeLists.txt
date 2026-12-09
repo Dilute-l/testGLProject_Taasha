@@ -12,7 +12,8 @@ add_library(battle_core
     src/game/OutsideCircleAttack.cpp
     src/game/LineAttack.cpp
     src/game/RotatingLineAttack.cpp
-    src/game/Boss.cpp
+    src/game/AttackFactory.cpp
+    src/game/bosses/cross_spin/Boss.cpp
     src/game/BattleWorld.cpp)
 target_include_directories(battle_core PUBLIC src)
 
@@ -45,10 +46,13 @@ if(BUILD_TESTING)
     add_executable(rotating_line_tests tests/RotatingLineAttackTests.cpp)
     target_link_libraries(rotating_line_tests PRIVATE battle_core)
     add_test(NAME rotating_line_rules COMMAND rotating_line_tests)
+    add_executable(cross_spin_boss_tests tests/CrossSpinBossTests.cpp)
+    target_link_libraries(cross_spin_boss_tests PRIVATE battle_core)
+    add_test(NAME cross_spin_boss_rules COMMAND cross_spin_boss_tests)
 endif()
 
 if(MSVC)
-    foreach(target battle_core half_screen_demo battle_tests half_plane_attack_tests attack_tests warning_motion_tests rotating_line_tests)
+    foreach(target battle_core half_screen_demo battle_tests half_plane_attack_tests attack_tests warning_motion_tests rotating_line_tests cross_spin_boss_tests)
         if(TARGET ${target})
             target_compile_options(${target} PRIVATE /W4 /permissive- /utf-8)
         endif()

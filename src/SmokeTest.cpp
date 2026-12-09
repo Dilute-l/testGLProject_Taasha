@@ -43,6 +43,43 @@ int runSmokeTest(Window& window,Renderer2D& renderer,const std::filesystem::path
     const auto matches=[&](float x,float y,Color c) {
         return renderer.pixelMatches(x,y,window.width(),window.height(),c.r,c.g,c.b);
     };
+    const auto checkBossFrame=[&](const BattleSnapshot& scene) {
+        renderer.draw(scene,window.width(),window.height(),false,false);
+        int checked=0;
+        // Compare the GPU's analytic masks with CPU-clipped collision polygons at interior pixels.
+        // Keep probes away from decorative outlines, pivot arrows and the player.
+        for(float y=scene.arena.y+25.5f;y<scene.arena.y+scene.arena.height-20;y+=37)
+            for(float x=scene.arena.x+25.5f;x<scene.arena.x+scene.arena.width-20;x+=47) {
+                const Vec2 probe{x,y};
+                bool skip=std::hypot(x-scene.player.x,y-scene.player.y)<24;
+                int warnings=0,impacts=0;
+                for(const auto& attack:scene.attacks) {
+                    if(!isWarningPhase(attack.phase) && attack.phase!=AttackPhase::Impact) continue;
+                    bool inside;
+                    if(attack.kind==AttackKind::OutsideCircle) {
+                        skip=skip || std::abs(std::hypot(x-attack.center.x,y-attack.center.y)-attack.radius)<5;
+                        inside=circleOverlapsOutsideCircle(probe,0,attack.center,attack.radius,scene.arena);
+                    } else {
+                        skip=skip || std::hypot(x-attack.center.x,y-attack.center.y)<70 ||
+                            std::abs(std::abs(evaluateLine(attack.line,probe))-attack.width*.5)<5;
+                        inside=circleOverlapsPolygon(probe,0,attack.area);
+                    }
+                    if(inside) {
+                        if(isWarningPhase(attack.phase)) ++warnings;
+                        else ++impacts;
+                    }
+                }
+                if(skip) continue;
+                Color color{.12f,.15f,.18f};
+                if(impacts>0) {
+                    const float shade=std::pow(.8f,static_cast<float>(impacts-1));
+                    color={shade,.34f*shade,.24f*shade};
+                } else if(warnings>0) color=expected(renderer.warningStyle(),warnings);
+                require(matches(x,y,color),"Four-pivot boss GPU masks must match CPU attack geometry");
+                ++checked;
+            }
+        require(checked>=80,"Four-pivot render verification needs enough unobstructed sample pixels");
+    };
     const auto style=renderer.warningStyle();
     ticks(world,20);
     draw();
@@ -89,17 +126,23 @@ int runSmokeTest(Window& window,Renderer2D& renderer,const std::filesystem::path
     draw();
     require(matches(200,200,{.12f,.15f,.18f}),"Reset must remove all custom warnings");
     require(matches(p.x+7,p.y,{.25f,.9f,.8f}),"Reset must restore player");
-    BattleWorld demoWorld;
-    bool circleWave=false;
-    for(int i=0;i<2000 && !circleWave;++i) {
-        for(const auto& attack:demoWorld.snapshot().attacks)
-            circleWave=circleWave || attack.kind==AttackKind::OutsideCircle;
-        if(!circleWave) demoWorld.step({});
-    }
-    require(circleWave,"Default demo must advance to its circle/laser wave");
-    ticks(demoWorld,315);
-    renderer.draw(demoWorld.snapshot(),window.width(),window.height(),false,false);
+    BattleConfig demoConfig;
+    demoConfig.bossSeed=42;
+    demoConfig.maxHp=100;
+    BattleWorld demoWorld(demoConfig);
+    ticks(demoWorld,90+120); // Startup delay, then halfway through the exact two-second warning.
+    require(demoWorld.snapshot().attacks.size()==3,"Default boss must show only the three-part crossed-spin move");
+    checkBossFrame(demoWorld.snapshot());
     renderer.captureBmp(output.parent_path()/(output.stem().string()+"-demo.bmp"),window.width(),window.height());
+    ticks(demoWorld,120+30); // Halfway through the quarter-turn, around the two randomly chosen pivots.
+    checkBossFrame(demoWorld.snapshot());
+    require(demoWorld.snapshot().resolvedAttacks==3,"Default combo must activate all parts immediately after warning");
+    for(const auto& attack:demoWorld.snapshot().attacks)
+        if(attack.kind==AttackKind::RotatingLine)
+            require(std::abs(attack.rotationDegrees)==45,"Each off-center line must rotate by 45 degrees at .25 seconds");
+    ticks(demoWorld,30); // Complete the 90-degree sweep at .5 seconds.
+    checkBossFrame(demoWorld.snapshot());
+    renderer.captureBmp(output.parent_path()/(output.stem().string()+"-cross-spin-active.bmp"),window.width(),window.height());
 
     BattleConfig rotationConfig;
     rotationConfig.autoDemo=false;
@@ -133,7 +176,7 @@ int runSmokeTest(Window& window,Renderer2D& renderer,const std::filesystem::path
             "Actual rotating shader mask must follow counterclockwise angular velocity");
     require(glGetError()==GL_NO_ERROR,"OpenGL error during graphics smoke test");
     window.present();
-    std::cout<<"PASS: four shapes, staged motion, pause, clockwise/counterclockwise rotation, overlap, color API, resize, reset\n"
+    std::cout<<"PASS: four-pivot cross-spin boss, CPU/GPU masks, independent rotations, four shapes, staged motion, overlap, color API, resize, reset\n"
              <<"Capture: "<<output.string()<<'\n';
     return 0;
 }

@@ -1,12 +1,16 @@
 #include "game/BattleWorld.h"
+#include "game/bosses/cross_spin/Boss.h"
 #include <algorithm>
 #include <cmath>
+#include <random>
 #include <stdexcept>
 #include <type_traits>
 #include <utility>
 
 namespace demo {
-BattleWorld::BattleWorld(BattleConfig config) : config_(config), boss_(config.arena,config.timing) {
+BattleWorld::BattleWorld(BattleConfig config)
+    : config_(config), boss_(std::make_unique<bosses::cross_spin::Boss>(
+          config.arena,config.bossSeed ? *config.bossSeed : std::random_device{}())) {
     validateArena(config.arena);
     if (config.maxHp <= 0 || !std::isfinite(config.playerRadius) || config.playerRadius <= 0 ||
         config.arena.width <= 2 * config.playerRadius || config.arena.height <= 2 * config.playerRadius ||
@@ -25,14 +29,14 @@ void BattleWorld::addAttack(LineAttack attack) { add(std::move(attack)); }
 void BattleWorld::addAttack(RotatingLineAttack attack) { add(std::move(attack)); }
 
 void BattleWorld::spawnWave(int delay) {
-    for (auto& attack : boss_.nextWave(delay)) add(std::move(attack));
+    for (auto& attack : boss_->nextWave(delay)) add(std::move(attack));
 }
 
 void BattleWorld::reset() {
     player_ = {config_.arena.x + config_.arena.width * 0.25f, config_.arena.y + config_.arena.height * 0.65f};
     hp_ = config_.maxHp;
     damageFlashTicks_ = resolvedAttacks_ = dodgedAttacks_ = 0;
-    boss_.reset();
+    boss_->reset();
     attacks_.clear();
     if (config_.autoDemo) spawnWave(90);
 }

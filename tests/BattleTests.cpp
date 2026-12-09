@@ -1,4 +1,5 @@
 #include "game/BattleWorld.h"
+#include "game/AttackFactory.h"
 #include <cmath>
 #include <iostream>
 #include <stdexcept>
@@ -28,7 +29,7 @@ int main() {
 
         demo::BattleWorld world(config);
         const demo::AttackTiming timing{4,8,2};
-        demo::Boss caster(config.arena,timing);
+        demo::AttackFactory caster(config.arena,timing);
         const auto spawn=world.snapshot().player;
         auto half=caster.halfPlane({1,0,-500},demo::HalfPlaneSide::Positive,shortMotion({-200,0}),1);
         auto circle=caster.outsideCircle(spawn,100,shortMotion({300,0}),1);
@@ -56,21 +57,6 @@ int main() {
         world.reset();
         require(world.snapshot().hp==5 && world.snapshot().attacks.empty(),"Reset must restore player and clear custom attacks");
 
-        demo::BattleConfig looping;
-        looping.maxHp=100;
-        looping.timing={2,1,1};
-        demo::BattleWorld showcase(looping);
-        bool kinds[4]{};
-        for(int i=0;i<3000;++i) {
-            for(const auto& attack:showcase.snapshot().attacks) kinds[static_cast<int>(attack.kind)]=true;
-            showcase.step({});
-        }
-        require(kinds[0] && kinds[1] && kinds[2] && kinds[3],"Default encounter must showcase all four attack types");
-        showcase.reset();
-        require(showcase.snapshot().attacks.size()==1 &&
-                showcase.snapshot().attacks.front().kind==demo::AttackKind::RotatingLine,
-                "Reset must restart the Boss encounter at its first move");
-
         demo::BattleWorld rotatingWorld(config);
         const auto pivot=rotatingWorld.snapshot().player;
         auto persistent=caster.rotatingLine(pivot,{0,1,-pivot.y},20,90,{2,2,8,2,3});
@@ -89,7 +75,7 @@ int main() {
         require(rotatingWorld.snapshot().hp==2,"Damage must stop immediately when rotation ends");
         ticks(rotatingWorld,1);
         require(rotatingWorld.snapshot().attacks.empty(),"Rotation must finish and clean up");
-        std::cout<<"PASS: movement, bounds, simultaneous attacks, final-position single hits, removal, death, reset, demo waves\n";
+        std::cout<<"PASS: movement, bounds, simultaneous attacks, final-position single hits, removal, death, reset, persistent rotation\n";
         return 0;
     } catch(const std::exception& e) { std::cerr<<"FAIL: "<<e.what()<<'\n';return 1; }
 }

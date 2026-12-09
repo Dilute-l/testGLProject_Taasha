@@ -28,37 +28,65 @@ Windows / C++17 / OpenGL 3.3 Core 的纯色战斗实验。包含可复用的半�
 
 主角整个青色圆参与判定，中心白点是装饰。生命值为 5，每次命中扣 1 点；原有三种攻击每次释放只判定一次，旋转激光则在旋转期间持续检测、按重复命中间隔扣血。多个攻击同时命中会分别扣血。死亡后主角显示叉号、战斗冻结，按 R 重开。切出窗口或最小化自动暂停。
 
-## Boss 统一招式接口
+## Boss 模块与默认 Boss
 
-`src/game/Boss.h` / `Boss.cpp` 集中封装四种招式的创建和默认组合顺序。Boss 返回已启动的攻击实例，交给 `world.addAttack()` 后，由战斗世界负责后续推进、判定、扣血和清理。
+当前只有 `demo::bosses::cross_spin::Boss`，实现 `IBoss`。`BattleWorld` 直接创建它，并通过统一接口推进战斗；通用攻击继续复用。以后新增 Boss 时，添加独立目录、实现 `reset()` / `nextWave()`，再调整战斗世界的创建入口。
+
+**现在默认选择 `CrossSpin`，只有一招并循环释放：**
+
+- 固定在场地中心 `(640,368)` 的圈外攻击，安全半径为场地较短边的 34%（默认约 152.32）。
+- 四个候选旋转中心位于场地中心的左上、右上、左下、右下：横纵偏移均为场地较短边的 25%。默认四点为 `(528,256)`、`(752,256)`、`(528,480)`、`(752,480)`。
+- 每次无重复地随机选择其中两个点，各生成一条完整宽度 32 的旋转线。每条线的初始方程由“所选点与场地中心的连线”确定，保证预警时经过场地中点和自己的旋转中心。
+- 三者一起预警 **2 秒**，结束后立刻生效，没有额外停顿。
+- 圈外攻击只在该时刻结算一次；两条线持续旋转 **0.5 秒**，各转 **90 度**，持续判定。
+- 两条线每次释放分别抽取顺/逆时针，即独立选择 **+180 或 -180 度/秒**。可能同向，也可能反向。
+
+旋转期间各线绕自己的候选点转动，不再始终经过场地中心。抽到对角的两个候选点时，两条初始直线会共线，仍分别绕不同的点旋转。候选点偏移比例可在 `Boss.cpp` 的 `pivotOffsetRatio` 中调整。
+
+该组合完成 .75 秒收尾后重复，首轮另有 .75 秒的不可见启动等待。参数集中在 `src/game/bosses/cross_spin/Boss.cpp`。
+
+可指定随机种子以复现实验：
+
+```cpp
+demo::BattleConfig config;
+config.bossSeed = 42; // 可选：固定随机序列，便于复现实验。
+demo::BattleWorld world(config);
+```
+
+不设置 `bossSeed` 时，每次创建战斗会获取新的随机种子；同一场战斗每轮继续抽取新的方向。按 R 重开会从该场战斗的种子重新开始，便于重放。`autoDemo=false` 仍可关闭自动出招、手动添加攻击。
+
+## 通用招式创建接口
+
+`src/game/AttackFactory.h` / `AttackFactory.cpp` 封装四种通用招式的创建。不同 Boss 的组合顺序分别放在各自的命名空间中。工厂返回已启动的攻击实例，交给 `world.addAttack()` 后，由战斗世界负责推进、判定、扣血和清理。
 
 ```cpp
 #include "game/BattleWorld.h"
+#include "game/AttackFactory.h"
 
 demo::BattleConfig config;
 config.autoDemo = false; // 自定义出招时关闭自动演示。
 demo::BattleWorld world(config);
-demo::Boss boss(config.arena, config.timing);
+demo::AttackFactory attackFactory(config.arena);
 
-auto motion = demo::Boss::defaultMotion({120,0});
+auto motion = demo::AttackFactory::defaultMotion({120,0});
 // 以下四行分别演示四种调用；同时执行就会同时释放。
-world.addAttack(boss.halfPlane({1,0,-640}, demo::HalfPlaneSide::Positive, motion));
-world.addAttack(boss.outsideCircle({640,368}, 150, motion));
-world.addAttack(boss.line({0,1,-368}, 60, demo::Boss::defaultMotion({0,100})));
-world.addAttack(boss.rotatingLine({640,368}, {0,1,-368}, 52, 45.0,
+world.addAttack(attackFactory.halfPlane({1,0,-640}, demo::HalfPlaneSide::Positive, motion));
+world.addAttack(attackFactory.outsideCircle({640,368}, 150, motion));
+world.addAttack(attackFactory.line({0,1,-368}, 60, demo::AttackFactory::defaultMotion({0,100})));
+world.addAttack(attackFactory.rotatingLine({640,368}, {0,1,-368}, 52, 45.0,
     demo::RotatingLineTiming::seconds(2.5,1.0,4.0)));
 ```
 
-| Boss 接口 | 参数顺序 | 行为 |
+| AttackFactory 接口 | 参数顺序 | 行为 |
 | --- | --- | --- |
 | `halfPlane` | 直线方程、正负侧、移动序列、初始等待 tick | 选定半平面，单次判定 |
 | `outsideCircle` | 安全圆中心、半径、移动序列、初始等待 tick | 圈外伤害，单次判定 |
 | `line` | 中心直线、完整宽度、移动序列、初始等待 tick | 直线激光带，单次判定 |
 | `rotatingLine` | 旋转中心、经过中心的直线、完整宽度、度/秒、旋转时序、初始等待 tick | 绕中心旋转，全程持续判定 |
 
-前三种的移动序列可省略，默认是零位移的“停 2.5 秒、动 .5 秒、停 .5 秒”；传入 `Boss::defaultMotion({dx,dy})` 即指定这 .5 秒里的总位移，也可以改传任意 `WarningMotion::sequence()`。末尾初始等待 tick 均可省略，默认为 0。半屏的正负侧默认 `Positive`。旋转时序可省略，默认预警 2.5 秒、停顿 1 秒、旋转 4 秒、重复扣血间隔 .5 秒、收尾 .75 秒。
+前三种的移动序列可省略，默认是零位移的“停 2.5 秒、动 .5 秒、停 .5 秒”；传入 `AttackFactory::defaultMotion({dx,dy})` 即指定这 .5 秒里的总位移，也可以改传任意 `WarningMotion::sequence()`。末尾初始等待 tick 均可省略，默认为 0。半屏的正负侧默认 `Positive`。旋转时序可省略，默认预警 2.5 秒、停顿 1 秒、旋转 4 秒、重复扣血间隔 .5 秒、收尾 .75 秒。
 
-`Boss::nextWave()` 提供默认组合，`Boss::reset()` 重置出招顺序，通常由 `BattleWorld` 自动调用。重开整个战斗使用 `world.reset()`，它还会清理已释放的招式并恢复主角状态。
+具体 Boss 实现 `IBoss::nextWave()` 和 `IBoss::reset()`，由 `BattleWorld` 通过统一接口调用。重开整个战斗使用 `world.reset()`，它还会清理已释放的招式并恢复主角状态。
 
 ## 攻击的独立封装
 
@@ -204,13 +232,13 @@ world.addAttack(beam);
 world.addAttack(laser);
 ```
 
-当前最多同时容纳 32 个实例，每个实例独立计时、移动、结算和清理。默认 `autoDemo=true` 会循环展示四组组合：先单独展示旋转激光，再展示半平面与直线、圈外与交叉直线、圈外与斜向半平面。旋转激光默认预警 2.5 秒、停顿 1 秒、45 度/秒顺时针旋转 4 秒。默认组合集中在 `Boss::nextWave()`，原有三种攻击使用 `Boss::defaultMotion()` 的 3.5 秒分段时间轴：
+当前最多同时容纳 32 个实例，每个实例独立计时、移动、结算和清理。`autoDemo=true` 时，当前 Boss 只循环释放中心圈外攻击加两条随机旋转线。自定义攻击时，可以使用 `AttackFactory::defaultMotion()` 的 3.5 秒分段时间轴：
 
 ```text
 停留 2.5 秒 → 移动 .5 秒 → 停留 .5 秒 → 结算
 ```
 
-一次移动完成全部位移。修改 `Boss::defaultMotion()` 可以统一调整演示节奏，也可以为各个实例传入不同序列。`BattleConfig::timing` 中的生效/收尾时长仍正常使用；预警时长由上述序列决定。
+一次移动完成全部位移，也可以为各个实例传入不同序列。通用攻击的生效/收尾时长通过 `AttackFactory` 或攻击对象构造函数的 `AttackTiming` 参数设置；分段预警时长由序列决定。当前 Boss 的固定 2 秒预警在其 `Boss.cpp` 中设置。
 
 ## 预警颜色接口与重叠规则
 
@@ -243,7 +271,10 @@ final = mix(arenaColor, tint, opacity)
 
 ```text
 src/game/Attack.*              共享计时器、停留/移动分段时间轴和绘制快照
-src/game/Boss.*                四个统一招式接口、默认移动节奏、组合顺序与重置
+src/game/AttackFactory.*       四个通用招式创建接口、通用移动节奏
+src/game/AttackInstance.h      四种招式的统一实例类型
+src/game/bosses/IBoss.h        Boss 统一行为接口
+src/game/bosses/cross_spin/    新默认 Boss 的唯一随机交叉旋转组合
 src/game/HalfPlaneAttack.*     半平面攻击
 src/game/OutsideCircleAttack.* 圈外攻击
 src/game/LineAttack.*          直线带状攻击
@@ -261,10 +292,10 @@ tests/                        无窗口逻辑测试
 
 ## 验证
 
-`build.ps1` 自动运行五组 CTest：原半平面几何、三类移动攻击、战斗集成、分段动静时间轴、旋转激光。旋转测试覆盖警告/停顿无伤害、顺逆时针、旋转中心、连续与后来进入的目标命中、重复间隔、高速扫过、结束与重用。图形验证需单独执行：
+`build.ps1` 自动运行六组 CTest：原半平面几何、三类移动攻击、战斗集成、分段动静时间轴、旋转激光、当前 Boss。Boss 测试覆盖四点无重复抽样、全部六种点位组合、初始直线经过场地中点、同步 2 秒预警、.5 秒转过 90 度、方向独立随机和种子复现。旋转测试覆盖警告/停顿无伤害、顺逆时针、旋转中心、连续与后来进入的目标命中、重复间隔、高速扫过、结束与重用。图形验证需单独执行：
 
 ```powershell
 .\build\Release\half_screen_demo.exe --smoke-test .\build\preview.bmp
 ```
 
-实际编译 GLSL 并读取帧缓冲像素，检查前三种攻击的停留/移动/结算、重叠加深、颜色接口，以及旋转激光的无伤害停顿、顺逆时针区域和结束停判。测试窗口隐藏，结束后自动退出。输出 `preview.bmp`、`preview-initial.bmp`、`preview-settled.bmp`、`preview-blue.bmp`、`preview-impact.bmp`、`preview-demo.bmp` 和 `preview-rotating.bmp`。
+实际编译 GLSL 并读取帧缓冲像素，检查前三种攻击的停留/移动/结算、重叠加深、颜色接口，以及四点随机旋转在预警、中途和终点的 GPU 区域与 CPU 几何一致性。测试窗口隐藏，结束后自动退出。输出 `preview.bmp`、`preview-initial.bmp`、`preview-settled.bmp`、`preview-blue.bmp`、`preview-impact.bmp`、`preview-demo.bmp`、`preview-rotating.bmp` 和 `preview-cross-spin-active.bmp`。
